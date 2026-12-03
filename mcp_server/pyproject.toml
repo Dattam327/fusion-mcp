@@ -1,0 +1,18 @@
+[project]
+name = "fusion-mcp"
+version = "0.1.0"
+description = "MCP server that lets Claude build and inspect Autodesk Fusion designs"
+requires-python = ">=3.10"
+# Official MCP Python SDK (https://pypi.org/project/mcp/). Code supports 1.x and 2.x;
+# the upper bound stops an untested 3.x from installing silently.
+dependencies = ["mcp>=1.2.0,<3"]
+
+[project.scripts]
+fusion-mcp = "fusion_mcp.server:main"
+
+[build-system]
+requires = ["hatchling>=1.18,<2"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/fusion_mcp"]

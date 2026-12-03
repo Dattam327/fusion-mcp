@@ -1,0 +1,30 @@
+# Local environment files (may hold machine-specific values)
+.env
+.env.*
+!.env.example
+
+# Runtime state written by the add-in (token lives here). Normally in ~, never in the repo.
+.fusion-mcp/
+connection.json
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Exports and OS clutter
+*.step
+*.stp
+*.stl
+*.igs
+*.f3d
+.DS_Store
+Thumbs.db
+.vscode/

@@ -1,0 +1,13 @@
+{
+  "autodeskProduct": "Fusion360",
+  "type": "addin",
+  "id": "242e4613-f0b7-4304-84df-f4286fdb9bb0",
+  "author": "Datta Sastry Mullapudi",
+  "description": {
+    "": "Lets Claude build and inspect Fusion designs through MCP"
+  },
+  "version": "0.1.0",
+  "runOnStartup": true,
+  "supportedOS": "windows|mac",
+  "editEnabled": true
+}
