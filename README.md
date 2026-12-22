@@ -1,5 +1,7 @@
 # Fusion MCP
 
+![tests](https://github.com/Dattam327/fusion-mcp/actions/workflows/tests.yml/badge.svg)
+
 A Model Context Protocol server and Autodesk Fusion add-in that expose 24 CAD operations (sketch, extrude, revolve, fillet, inspect, export) as MCP tools. Any MCP client can build and check parts in a live Fusion design through a token-authenticated localhost bridge.
 
 ## How it works
