@@ -6,8 +6,15 @@ A Model Context Protocol server and Autodesk Fusion add-in that expose 24 CAD op
 
 ## How it works
 
-```
-MCP client  --stdio-->  fusion-mcp server  --HTTP 127.0.0.1 + token-->  FusionMCP add-in (inside Fusion)
+```mermaid
+flowchart LR
+    C[MCP client] -- stdio --> S["fusion-mcp server<br/>server.py: 24 tools"]
+    S -- "HTTP 127.0.0.1<br/>+ token" --> A["FusionMCP add-in<br/>HTTP thread"]
+    subgraph Fusion
+        A -- CustomEvent --> M["Fusion main thread<br/>ops.py"]
+        M --> D[(Active design)]
+    end
+    M -- "result (mm)" --> A
 ```
 
 Fusion's API is only safe on Fusion's main thread. The add-in runs a small local HTTP server, hands each request to the main thread through a Fusion `CustomEvent`, waits for the result and returns it. The MCP server is a thin translator: one `@mcp.tool()` per operation in `server.py`, each forwarding to a validated function in `ops.py`.
@@ -48,9 +55,11 @@ All lengths are millimetres; the add-in converts to Fusion's internal centimetre
 
 ## Results
 
-- 112 unit and end-to-end tests pass without Fusion installed. A stub `adsk` module in `tests/stubs/` stands in for the Fusion API, and every file write goes to a temp folder.
+- 115 unit and end-to-end tests pass without Fusion installed, on every push (GitHub Actions, Python 3.10 and 3.12).
+- **These tests use a simulated Fusion API**, not Fusion itself. A stub `adsk` module in `tests/stubs/` stands in for it, and every file write goes to a temp folder. They prove the request path, auth and input validation, not that Fusion builds the right geometry.
 - `test_e2e.py` drives a real MCP client against the real server and the real add-in HTTP layer, with only Fusion itself faked.
-- Used to generate the full [Virion v2](https://github.com/Dattam327/virion) AUV assembly from one parametric build script.
+- `scripts/smoke_real_fusion.py` covers the geometry gap on a real Fusion install: it builds two reference parts and checks each volume and bounding box against hand calculations (see "Check against real Fusion" below). It cannot run in CI.
+- Used to generate the full [Virion v2](https://github.com/Dattam327/virion) AUV assembly. That build goes through `run_script` (one parametric Python build script run inside Fusion), not through the individual sketch and feature tools.
 
 ## Install and run
 
@@ -117,6 +126,21 @@ uv --directory mcp_server run python -m unittest discover -s ../tests -v
 
 Without uv, `python -m unittest discover -s tests -v` still runs the add-in tests and skips the bridge and end-to-end ones. pytest runs the same files unchanged.
 
+### 6. Check against real Fusion
+
+With Fusion open and the add-in running:
+
+```
+uv --directory mcp_server run python ../scripts/smoke_real_fusion.py
+```
+
+| Part | Expected volume | Expected bounding box |
+|---|---|---|
+| 60 x 40 x 8 mm plate, four 5.5 mm through holes at (±24, ±14) | 19200 − 4·π·2.75²·8 ≈ 18439.7 mm³ | 60 x 40 x 8 mm |
+| 20 mm diameter x 30 mm rod | π·10²·30 ≈ 9424.8 mm³ | 20 x 20 x 30 mm |
+
+Volumes must match within 0.1 % and box sizes within 0.01 mm. The script prints one line per check and exits non-zero if any fails. Each part is built in a new design.
+
 A good first request once connected: a 60 x 40 x 8 mm plate with four M5 clearance holes 6 mm in from each corner, vertical edges filleted at 4 mm, exported as STEP, with the mass in 6061 aluminum.
 
 ### Environment variables
@@ -158,8 +182,11 @@ mcp_server/
   src/fusion_mcp/
     server.py           MCP tool definitions
     bridge.py           HTTP client for the add-in, connection-file checks
+scripts/
+  smoke_real_fusion.py  geometry check against a real Fusion install
 tests/
   stubs/adsk/           fake Fusion used only by tests
+  test_smoke_script.py  expected values and pass/fail logic of the smoke script
   test_addin_http.py    add-in HTTP layer
   test_ops_validation.py  input validation, export folder, run_script switch
   test_bridge.py        connection file, bridge responses, MCP tool contract
