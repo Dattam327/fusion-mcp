@@ -55,10 +55,10 @@ All lengths are millimetres; the add-in converts to Fusion's internal centimetre
 
 ## Results
 
-- 119 unit and end-to-end tests pass without Fusion installed, on every push (GitHub Actions, Python 3.10 and 3.12).
+- 120 unit and end-to-end tests pass without Fusion installed, on every push (GitHub Actions, Python 3.10 and 3.12).
 - **These tests use a simulated Fusion API**, not Fusion itself. A stub `adsk` module in `tests/stubs/` stands in for it, and every file write goes to a temp folder. They prove the request path, auth and input validation, not that Fusion builds the right geometry.
 - `test_e2e.py` drives a real MCP client against the real server and the real add-in HTTP layer, with only Fusion itself faked.
-- `scripts/smoke_real_fusion.py` covers the geometry gap on a real Fusion install: it builds eight reference parts and checks each volume and bounding box against hand calculations, plus STEP/STL export and a fillet Fusion must refuse (see "Check against real Fusion" below). It cannot run in CI. Its first two parts (plate and rod) passed all 8 checks on Fusion 2707.1.23 (macOS, December 2026); that run sent the script's sequence of tool calls through the MCP tools and checked the returned values with the script's own check code, rather than launching the script from the command line. The other six parts have not been run in Fusion yet.
+- `scripts/smoke_real_fusion.py` covers the geometry gap on a real Fusion install: it builds eight reference parts and checks each volume and bounding box against hand calculations, plus STEP/STL export and a fillet Fusion must refuse (see "Check against real Fusion" below). It cannot run in CI. On Fusion 2707.1.23 (macOS, December 2026) every geometry and export check passed (output below). That run sent the script's sequence of tool calls through the MCP tools and checked the returned values with the script's own check code, rather than launching the script from the command line. It also found two bugs in the script itself, since fixed: the parameter part picked the wrong parameter, and the refused-fillet check could pass without calling fillet. Both were then checked by hand in Fusion. The fixed script has not been rerun end to end yet.
 - Used to generate the full [Virion v2](https://github.com/Dattam327/virion) AUV assembly. That build goes through `run_script` (one parametric Python build script run inside Fusion), not through the individual sketch and feature tools.
 
 ## Install and run
@@ -149,19 +149,47 @@ It also exports the plate as STEP (must be non-empty) and binary STL (size must 
 
 Volumes must match within 0.1 % and box sizes within 0.01 mm. The script prints one line per check and exits non-zero if any fails. Each part is built in a new design.
 
-Last result, from the earlier two-part version (Fusion 2707.1.23, macOS):
+Last result (Fusion 2707.1.23, macOS):
 
 ```
-PASS  plate  volume_mm3  expected   18439.7346 got   18439.7346
-PASS  plate  bbox_mm     expected       8.0000 got       8.0000
-PASS  plate  bbox_mm     expected      40.0000 got      40.0000
-PASS  plate  bbox_mm     expected      60.0000 got      60.0000
-PASS  rod    volume_mm3  expected    9424.7780 got    9424.7780
-PASS  rod    bbox_mm     expected      20.0000 got      20.0000
-PASS  rod    bbox_mm     expected      20.0000 got      20.0000
-PASS  rod    bbox_mm     expected      30.0000 got      30.0000
-8 of 8 checks passed
+Fusion 2707.1.23
+ERROR reparameterised: expected 1 model parameter, found 2
+PASS  plate       volume_mm3             expected   18439.7346 got   18439.7346
+PASS  plate       bbox_mm                expected       8.0000 got       8.0000
+PASS  plate       bbox_mm                expected      40.0000 got      40.0000
+PASS  plate       bbox_mm                expected      60.0000 got      60.0000
+PASS  plate       step_bytes             expected       1.0000 got   14573.0000
+PASS  plate       stl_triangles          expected       1.0000 got     588.0000
+PASS  rod         volume_mm3             expected    9424.7780 got    9424.7780
+PASS  rod         bbox_mm                expected      20.0000 got      20.0000
+PASS  rod         bbox_mm                expected      20.0000 got      20.0000
+PASS  rod         bbox_mm                expected      30.0000 got      30.0000
+PASS  shaft       volume_mm3             expected    8545.1320 got    8545.1320
+PASS  shaft       bbox_mm                expected      20.0000 got      20.0000
+PASS  shaft       bbox_mm                expected      20.0000 got      20.0000
+PASS  shaft       bbox_mm                expected      40.0000 got      40.0000
+PASS  filleted    volume_mm3             expected    5922.7433 got    5922.7433
+PASS  filleted    bbox_mm                expected      10.0000 got      10.0000
+PASS  filleted    bbox_mm                expected      20.0000 got      20.0000
+PASS  filleted    bbox_mm                expected      30.0000 got      30.0000
+PASS  chamfered   volume_mm3             expected    5920.0000 got    5920.0000
+PASS  chamfered   bbox_mm                expected      10.0000 got      10.0000
+PASS  chamfered   bbox_mm                expected      20.0000 got      20.0000
+PASS  chamfered   bbox_mm                expected      30.0000 got      30.0000
+PASS  chamfered   bad_fillet_kept_volume expected    5920.0000 got    5920.0000
+PASS  pocketed    volume_mm3             expected    5600.0000 got    5600.0000
+PASS  pocketed    bbox_mm                expected      10.0000 got      10.0000
+PASS  pocketed    bbox_mm                expected      20.0000 got      20.0000
+PASS  pocketed    bbox_mm                expected      30.0000 got      30.0000
+PASS  disc        volume_mm3             expected    2010.6193 got    2010.6193
+PASS  disc        bbox_mm                expected      10.0000 got      10.0000
+PASS  disc        bbox_mm                expected      16.0000 got      16.0000
+PASS  disc        bbox_mm                expected      16.0000 got      16.0000
+FAIL  reparameterised built_without_error    expected       1.0000 got       0.0000
+31 of 32 checks passed
 ```
+
+Both script bugs that run found are now fixed. By hand in the same session: setting the extrude distance parameter `d1` to 15 mm rebuilt the block to 9000.0 mm³ and 30 x 20 x 15 mm, as expected. A 50 mm fillet on a plain block was refused by Fusion (`ASM_BL_BLEND_TOO_BIG`) and the volume did not change. The refused-fillet check now runs on its own plain block.
 
 A good first request once connected: a 60 x 40 x 8 mm plate with four M5 clearance holes 6 mm in from each corner, vertical edges filleted at 4 mm, exported as STEP, with the mass in 6061 aluminum.
 

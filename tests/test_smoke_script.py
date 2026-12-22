@@ -32,6 +32,7 @@ GOOD = {
     "pocketed": (6000 - 400, [30, 20, 10]),
     "disc": (math.pi * 64 * 10, [16, 16, 10]),
     "param_block": (30 * 20 * 15, [30, 20, 15]),
+    "refuse": (6000, [30, 20, 10]),
 }
 
 
@@ -56,7 +57,9 @@ class FakeFusion:
             top = [{"index": 4, "start_mm": [-15, -10, 10], "end_mm": [15, -10, 10]}]
             return {"edges": vertical + top}
         if op == "list_parameters":
-            return {"parameters": [{"name": "d1", "user": False}, {"name": "thk", "user": True}]}
+            return {"parameters": [{"name": "d1", "unit": "mm", "user": False},
+                                   {"name": "d2", "unit": "deg", "user": False},
+                                   {"name": "thk", "unit": "mm", "user": True}]}
         if op == "fillet" and params["radius_mm"] > 20 and not self.accept_bad_fillet:
             raise self.mod.FusionError("Fusion could not make the fillet")
         if op == "export":
@@ -95,6 +98,19 @@ class SmokeScriptLogic(unittest.TestCase):
         fake = FakeFusion(self.mod)
         self.mod.run(fake)
         self.assertEqual(sum(op == "cut_hole" for op, _ in fake.calls), 4)
+
+    def test_edge_lookup_error_is_not_a_refusal(self):
+        fake = FakeFusion(self.mod)
+        real = fake.__call__
+
+        def no_edges(op, params=None):
+            if op == "list_edges" and (params or {}).get("body") == "refuse":
+                return {"edges": []}
+            return real(op, params)
+
+        rows = self.mod.run(no_edges)
+        self.assertNotIn("bad_fillet_kept_volume", [r[1] for r in rows])
+        self.assertIn(("refuse", "built_without_error", 1, 0, False), rows)
 
     def test_fillet_and_chamfer_pick_only_vertical_edges(self):
         fake = FakeFusion(self.mod)

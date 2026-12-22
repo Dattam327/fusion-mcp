@@ -119,9 +119,10 @@ def intersected(c):
 def reparameterised(c):
     """Block whose extrude distance is changed from 10 to 15 mm through its model parameter."""
     _block(c, "param_block")
-    model = [p for p in c("list_parameters")["parameters"] if not p["user"]]
+    # An extrude makes two model parameters: its distance (mm) and its taper angle (deg).
+    model = [p for p in c("list_parameters")["parameters"] if not p["user"] and p["unit"] == "mm"]
     if len(model) != 1:
-        raise FusionError("expected 1 model parameter, found {}".format(len(model)))
+        raise FusionError("expected 1 model length parameter, found {}".format(len(model)))
     c("set_parameter", {"name": model[0]["name"], "expression": "15 mm"})
     return "param_block", {"volume_mm3": BLOCK[0] * BLOCK[1] * 15, "size_mm": [BLOCK[0], BLOCK[1], 15]}
 
@@ -152,12 +153,16 @@ def check_export(c, body):
     ]
 
 
-def check_refused_fillet(c, body):
+def check_refused_fillet(c):
     """A 50 mm fillet on a 30 x 20 mm block is impossible. Fusion must refuse it
-    and leave the body as it was."""
+    and leave the body as it was. Uses a fresh block, and finds the edges before
+    the attempt, so an edge lookup error can't pass for a refusal."""
+    body = "refuse"
+    _block(c, body)
+    edges = _vertical_edges(c, body)
     before = c("get_body_properties", {"body": body})["volume_mm3"]
     try:
-        c("fillet", {"body": body, "radius_mm": 50, "edges": _vertical_edges(c, body)})
+        c("fillet", {"body": body, "radius_mm": 50, "edges": edges})
         refused = False
     except FusionError:
         refused = True
@@ -174,12 +179,15 @@ def run(c=call):
             rows += check(body, expected, c("get_body_properties", {"body": body}))
             if body == "plate":
                 rows += check_export(c, body)
-            if body == "chamfered":
-                rows += check_refused_fillet(c, body)
         except FusionError as e:
             # One broken part should not hide the results of the others.
             print("ERROR {}: {}".format(build.__name__, e), file=sys.stderr)
             rows.append((build.__name__, "built_without_error", 1, 0, False))
+    try:
+        rows += check_refused_fillet(c)
+    except FusionError as e:
+        print("ERROR check_refused_fillet: {}".format(e), file=sys.stderr)
+        rows.append(("refuse", "built_without_error", 1, 0, False))
     return rows
 
 
