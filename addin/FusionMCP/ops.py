@@ -140,7 +140,7 @@ def _index_list(name, value):
 
 
 def _scripts_enabled():
-    # Read at call time from Fusion's own process environment (decision 1A).
+    # Read at call time so the switch follows Fusion's own process environment.
     return os.environ.get(ALLOW_SCRIPTS_ENV) == "1"
 
 
@@ -600,7 +600,7 @@ def chamfer(body, distance_mm, edges=None):
 
 
 def undo_last_feature(count=1):
-    # Decision 3A: at most UNDO_MAX timeline items per call, so one bad call
+    # At most UNDO_MAX timeline items per call, so one bad call
     # can never wipe a whole design.
     count = _int_in("count", count, 1, UNDO_MAX)
     d = _design()
@@ -833,7 +833,7 @@ def screenshot(view="iso", width=1280, height=800):
 
 
 def run_script(code):
-    # Decision 1A: off unless Fusion was started with FUSION_MCP_ALLOW_SCRIPTS=1.
+    # Off unless Fusion was started with FUSION_MCP_ALLOW_SCRIPTS=1.
     if not _scripts_enabled():
         raise OpError(
             "run_script is turned off. To allow it, set the environment variable "
@@ -853,7 +853,7 @@ def run_script(code):
     buf = io.StringIO()
     try:
         with contextlib.redirect_stdout(buf):
-            exec(compile(code, "<claude_script>", "exec"), ns)  # noqa: S102
+            exec(compile(code, "<run_script>", "exec"), ns)  # noqa: S102
     except Exception:  # noqa: BLE001
         raise OpError("Script raised an error.\nstdout:\n{}\n{}".format(
             buf.getvalue()[-5000:], traceback.format_exc(limit=8)))

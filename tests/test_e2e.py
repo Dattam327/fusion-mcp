@@ -243,7 +243,7 @@ class EndToEndTests(unittest.TestCase):
             (r,) = self.run_calls(("run_script", {"code": "result = 1"}))
         self.assertToolError(r, "turned off")
 
-    def test_add_in_validation_reaches_claude(self):
+    def test_add_in_validation_reaches_client(self):
         r1, r2, r3 = self.run_calls(
             ("sketch_circle", {"sketch": "S", "cx_mm": 0, "cy_mm": 0, "diameter_mm": 0}),
             ("undo_last_feature", {"count": 6}),

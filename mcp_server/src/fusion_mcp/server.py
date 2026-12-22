@@ -1,4 +1,4 @@
-"""MCP server that lets Claude drive Autodesk Fusion through the FusionMCP add-in."""
+"""MCP server that drives Autodesk Fusion through the FusionMCP add-in."""
 
 import base64
 import sys

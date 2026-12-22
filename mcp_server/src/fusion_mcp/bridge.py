@@ -29,7 +29,7 @@ except ImportError:  # mcp SDK 1.x
 
 class FusionError(ToolError):
     """Raised for anything Fusion or the add-in reports. Subclassing ToolError makes the
-    MCP SDK pass the message through to Claude instead of hiding it."""
+    MCP SDK pass the message through to the client instead of hiding it."""
 
 
 def _conn():

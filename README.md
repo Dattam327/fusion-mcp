@@ -1,29 +1,27 @@
 # Fusion MCP
 
-Lets Claude build, inspect, and export parts in a live Autodesk Fusion design.
+A Model Context Protocol server and Autodesk Fusion add-in that expose 24 CAD operations (sketch, extrude, revolve, fillet, inspect, export) as MCP tools. Any MCP client can build and check parts in a live Fusion design through a token-authenticated localhost bridge.
+
+## How it works
 
 ```
-Claude (Desktop or Code)  ──stdio──>  fusion-mcp server  ──HTTP 127.0.0.1 + token──>  FusionMCP add-in (inside Fusion)
+MCP client  --stdio-->  fusion-mcp server  --HTTP 127.0.0.1 + token-->  FusionMCP add-in (inside Fusion)
 ```
 
-Fusion's API only works on Fusion's main thread. The add-in runs a small local server, hands each request to the main thread through a Fusion CustomEvent, and sends the result back. The MCP server is a thin translator between Claude and that add-in.
-
----
-
-## What Claude can do
+Fusion's API is only safe on Fusion's main thread. The add-in runs a small local HTTP server, hands each request to the main thread through a Fusion `CustomEvent`, waits for the result and returns it. The MCP server is a thin translator: one `@mcp.tool()` per operation in `server.py`, each forwarding to a validated function in `ops.py`.
 
 | Group | Tools |
 |---|---|
-| **Document** | `fusion_status`, `new_design`, `get_design_info` |
-| **Sketch** | `create_sketch` (XY/XZ/YZ, offset, or a body face), `sketch_rectangle`, `sketch_circle`, `sketch_polygon`, `sketch_line`, `sketch_arc`, `get_sketch` |
-| **Features** | `extrude` (new/join/cut/intersect, symmetric, through all), `revolve`, `cut_hole`, `fillet`, `chamfer`, `undo_last_feature` |
-| **Inspect** | `list_edges`, `list_faces`, `get_body_properties` (volume, mass, bounding box, COM), `list_parameters`, `set_parameter` |
-| **Output** | `export` (STEP, STL, F3D, IGES into `~/Documents/FusionMCP/exports/`), `screenshot` (Claude sees the viewport) |
-| **Escape hatch** | `run_script` runs any Fusion Python (patterns, shells, lofts, joints, materials). **Off by default.** |
+| Document | `fusion_status`, `new_design`, `get_design_info` |
+| Sketch | `create_sketch` (XY/XZ/YZ, offset, or a body face), `sketch_rectangle`, `sketch_circle`, `sketch_polygon`, `sketch_line`, `sketch_arc`, `get_sketch` |
+| Features | `extrude` (new/join/cut/intersect, symmetric, through all), `revolve`, `cut_hole`, `fillet`, `chamfer`, `undo_last_feature` |
+| Inspect | `list_edges`, `list_faces`, `get_body_properties` (volume, mass, bounding box, COM), `list_parameters`, `set_parameter` |
+| Output | `export` (STEP, STL, F3D, IGES into `~/Documents/FusionMCP/exports/`), `screenshot` (viewport image returned to the client) |
+| Escape hatch | `run_script` runs arbitrary Fusion Python (patterns, shells, lofts, joints, materials). Off by default. |
 
-All lengths are **millimetres**. The add-in converts to Fusion's internal centimetres.
+All lengths are millimetres; the add-in converts to Fusion's internal centimetres.
 
-### Built-in limits
+### Limits
 
 | Limit | Value |
 |---|---|
@@ -35,76 +33,91 @@ All lengths are **millimetres**. The add-in converts to Fusion's internal centim
 | `export` | Only inside the exports folder; never replaces a file unless `overwrite=true` |
 | `run_script` | Refused unless `FUSION_MCP_ALLOW_SCRIPTS=1` (see below) |
 
----
+### Security
 
-## Setup (about 10 minutes)
+- **Local only.** The add-in listens on 127.0.0.1 and accepts only `Host: 127.0.0.1:<port>` or `localhost:<port>`, which blocks DNS-rebinding tricks.
+- **Browsers are refused.** Any request with an `Origin` header gets a 403, even with a valid token.
+- **Token auth on every request.** A fresh random token is made each start, compared in constant time, and stored only in `connection.json` (owner-only on Mac/Linux; your user profile on Windows). The file is deleted when the add-in stops.
+- **Strict requests.** JSON only, 5 MB body cap, and every field type-checked. Every Fusion command checks its own inputs before running.
+- **No leaks in errors.** Responses never echo the token, headers, request body, or Python tracebacks. Tracebacks go to `~/.fusion-mcp/addin.log` only.
+- **`run_script` is off by default** (install step 4).
+- **Exports are boxed in.** `..`, `~`, absolute paths elsewhere and links that point outside are refused.
+- **Known limit:** if Fusion times out, the command can still finish later. Check with a screenshot before retrying.
 
-### 1. Install the add-in in Fusion
+## Results
 
-1. Put the `addin/FusionMCP` folder somewhere permanent, like `Documents\FusionMCP`.
-2. In Fusion press **Shift + S** (Utilities → Add-Ins → Scripts and Add-Ins).
-3. Open the **Add-Ins** tab, click the **+** icon, and pick the `FusionMCP` folder.
+- 112 unit and end-to-end tests pass without Fusion installed. A stub `adsk` module in `tests/stubs/` stands in for the Fusion API, and every file write goes to a temp folder.
+- `test_e2e.py` drives a real MCP client against the real server and the real add-in HTTP layer, with only Fusion itself faked.
+- Used to generate the full [Virion v2](https://github.com/Dattam327/virion) AUV assembly from one parametric build script.
+
+## Install and run
+
+### 1. Add-in (inside Fusion)
+
+1. Put the `addin/FusionMCP` folder somewhere permanent, like `Documents/FusionMCP`.
+2. In Fusion press **Shift + S** (Utilities > Add-Ins > Scripts and Add-Ins).
+3. On the **Add-Ins** tab click **+** and pick the `FusionMCP` folder.
 4. Select **FusionMCP**, click **Run**, and tick **Run on Startup**.
 
-When it runs, it writes `~/.fusion-mcp/connection.json` (port and a random token). Logs go to `~/.fusion-mcp/addin.log`.
+On start it writes `~/.fusion-mcp/connection.json` (port and a random token). Logs go to `~/.fusion-mcp/addin.log`.
 
-### 2. Install the MCP server
+### 2. MCP server
 
-Install [uv](https://docs.astral.sh/uv/) if you don't have it:
-
-- **Windows (PowerShell):** `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`
-- **Mac:** `curl -LsSf https://astral.sh/uv/install.sh | sh`
-
-Then check the connection (Fusion open, add-in running):
+Needs [uv](https://docs.astral.sh/uv/):
 
 ```
-uv --directory C:\path\to\fusion-mcp\mcp_server run fusion-mcp --check
+# Windows (PowerShell)
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+
+# macOS
+curl -LsSf https://astral.sh/uv/install.sh | sh
 ```
 
-You should see your Fusion version printed.
+With Fusion open and the add-in running, check the connection. It prints your Fusion version:
 
-### 3. Connect it to Claude
+```
+uv --directory /path/to/fusion-mcp/mcp_server run fusion-mcp --check
+```
 
-**Claude Desktop.** Open the config file:
+### 3. Register it with an MCP client
 
-- Windows: `%APPDATA%\Claude\claude_desktop_config.json`
-- Mac: `~/Library/Application Support/Claude/claude_desktop_config.json`
-
-Add this (JSON needs doubled backslashes on Windows):
+Add a stdio server entry to the client's MCP config. Most clients use this `mcpServers` format (on Windows, JSON needs doubled backslashes in paths):
 
 ```json
 {
   "mcpServers": {
     "fusion360": {
       "command": "uv",
-      "args": ["--directory", "C:\\path\\to\\fusion-mcp\\mcp_server", "run", "fusion-mcp"]
+      "args": ["--directory", "/path/to/fusion-mcp/mcp_server", "run", "fusion-mcp"]
     }
   }
 }
 ```
 
-Fully quit and reopen Claude Desktop. If it says `uv` isn't found, use the full path, like `C:\\Users\\<you>\\.local\\bin\\uv.exe`.
+Restart the client. If it reports `uv` not found, use the full path to the binary, like `C:\\Users\\<you>\\.local\\bin\\uv.exe`.
 
-**Claude Code:**
+### 4. Optional: enable `run_script`
 
-```
-claude mcp add fusion360 -- uv --directory /path/to/fusion-mcp/mcp_server run fusion-mcp
-```
-
-### 4. Optional: turn on `run_script`
-
-`run_script` lets Claude run any Python inside Fusion, which can read and write files on your computer. It stays off unless Fusion starts with `FUSION_MCP_ALLOW_SCRIPTS` set to exactly `1`.
+`run_script` executes any Python inside Fusion, which can read and write files on your machine. It stays off unless Fusion starts with `FUSION_MCP_ALLOW_SCRIPTS` set to exactly `1`.
 
 | | Turn on | Turn off |
 |---|---|---|
-| **Windows** | `setx FUSION_MCP_ALLOW_SCRIPTS 1` | `setx FUSION_MCP_ALLOW_SCRIPTS 0` |
-| **Mac** | `launchctl setenv FUSION_MCP_ALLOW_SCRIPTS 1` (lasts until reboot) | `launchctl unsetenv FUSION_MCP_ALLOW_SCRIPTS` |
+| Windows | `setx FUSION_MCP_ALLOW_SCRIPTS 1` | `setx FUSION_MCP_ALLOW_SCRIPTS 0` |
+| macOS | `launchctl setenv FUSION_MCP_ALLOW_SCRIPTS 1` (until reboot) | `launchctl unsetenv FUSION_MCP_ALLOW_SCRIPTS` |
 
-Fully quit and reopen Fusion after either change. Ask Claude to run `fusion_status`; it reports `scripts_enabled`.
+Fully restart Fusion after either change. `fusion_status` reports `scripts_enabled`.
 
----
+### 5. Run the tests
 
-## Environment variables
+```
+uv --directory mcp_server run python -m unittest discover -s ../tests -v
+```
+
+Without uv, `python -m unittest discover -s tests -v` still runs the add-in tests and skips the bridge and end-to-end ones. pytest runs the same files unchanged.
+
+A good first request once connected: a 60 x 40 x 8 mm plate with four M5 clearance holes 6 mm in from each corner, vertical edges filleted at 4 mm, exported as STEP, with the mass in 6061 aluminum.
+
+### Environment variables
 
 None of these are secrets. `.env.example` lists them with placeholders. Nothing loads a `.env` file automatically; set them in the environment of the process that reads them.
 
@@ -116,84 +129,20 @@ None of these are secrets. `.env.example` lists them with placeholders. Nothing 
 
 The token itself is never an environment variable. The add-in makes a fresh one each start and keeps it only in `connection.json`.
 
----
-
-## Try it
-
-> Make a 60 × 40 × 8 mm mounting plate with 4 M5 clearance holes 6 mm in from each corner, fillet the vertical edges at 4 mm, then show me a screenshot and the mass in 6061 aluminum.
-
-Good habits to ask for:
-
-- **"Screenshot after each step"** so Claude checks its own work.
-- **"Use user parameters for the key dimensions"** so you can tweak the part by hand later.
-- **"Export a STEP"** when you're done. It lands in `~/Documents/FusionMCP/exports/`.
-
----
-
 ## Troubleshooting
 
 | Symptom | Fix |
 |---|---|
-| "Fusion add-in is not running" | Shift + S → Add-Ins → FusionMCP → Run |
+| "Fusion add-in is not running" | Shift + S > Add-Ins > FusionMCP > Run |
 | "Timed out waiting for Fusion" | A dialog is open in Fusion. Close it, then retry. |
-| "No active Fusion design" | Switch to the DESIGN workspace or ask Claude to call `new_design`. |
-| Cut does nothing | Sketch is on the far side. Claude retries cuts in the other direction on its own; for other operations ask it to use `flip`. |
-| Wrong edges filleted | Edge indices change after every feature. Ask Claude to call `list_edges` again first. |
+| "No active Fusion design" | Switch to the DESIGN workspace or call `new_design`. |
+| Cut does nothing | Sketch is on the far side. `extrude` and `cut_hole` retry a cut in the other direction on their own; for other operations pass `flip=true`. |
+| Wrong edges filleted | Edge indices change after every feature. Call `list_edges` again first. |
 | Changed add-in code | Stop and Run the add-in again in Shift + S. |
-| "run_script is turned off" | Expected by default. See setup step 4. |
-| "... already exists. Pass overwrite=true" | Pick a new file name, or tell Claude it may overwrite. |
+| "run_script is turned off" | Expected by default. See install step 4. |
+| "... already exists. Pass overwrite=true" | Pick a new file name, or pass `overwrite=true`. |
 | "connection.json ... invalid" or "as JSON" | Stop and Run the add-in again; it rewrites the file. |
 | Unexpected error from Fusion | Full details are in `~/.fusion-mcp/addin.log`. |
-
----
-
-## Security notes
-
-- **Local only.** The add-in listens on 127.0.0.1 and accepts only `Host: 127.0.0.1:<port>` or `localhost:<port>`, which blocks DNS-rebinding tricks.
-- **Browsers are refused.** Any request with an `Origin` header gets a 403, even with a valid token.
-- **Token auth on every request.** A fresh random token is made each start, compared in constant time, and stored only in `connection.json` (owner-only on Mac/Linux; your user profile on Windows). The file is deleted when the add-in stops.
-- **Strict requests.** JSON only, 5 MB body cap, and every field type-checked. Every Fusion command checks its own inputs before running.
-- **No leaks in errors.** Responses never echo the token, headers, request body, or Python tracebacks. Tracebacks go to `~/.fusion-mcp/addin.log` only.
-- **`run_script` is off by default** (setup step 4).
-- **Exports are boxed in.** `..`, `~`, absolute paths elsewhere and links that point outside are refused.
-- **Known limit:** if Fusion times out, the command can still finish later. Check with a screenshot before asking Claude to retry.
-
----
-
-## Verify locally
-
-The tests never need Fusion. A fake `adsk` module in `tests/stubs/` stands in for it, and every file they write goes to a temp folder, never your real `~/.fusion-mcp` or `~/Documents`.
-
-**Full suite (recommended).** Runs everything through the MCP server's own environment, so the `mcp` package is available:
-
-```
-uv --directory mcp_server run python -m unittest discover -s ../tests -v
-```
-
-**Without uv or `mcp`.** The add-in tests still run; bridge and end-to-end tests are skipped, not failed:
-
-```
-python -m unittest discover -s tests -v
-```
-
-| File | Covers |
-|---|---|
-| `test_addin_http.py` | Host, Origin and token checks, malformed requests, timeouts, no leaks |
-| `test_ops_validation.py` | Input rules, export folder lock, `run_script` switch, undo cap |
-| `test_bridge.py` | Connection-file checks, add-in replies, MCP tool contract |
-| `test_e2e.py` | Real MCP client → real server → real add-in → fake Fusion, plus connection-file permissions |
-
-Expect `OK` at the end. pytest also runs these unchanged (`python -m pytest tests -v`) if you prefer it.
-
-**Real-Fusion smoke test.** With Fusion open and the add-in running:
-
-```
-uv --directory mcp_server run fusion-mcp --check
-```
-
-Then ask Claude for a simple part (the prompt under "Try it" works) and confirm the screenshot matches.
-
----
 
 ## Project layout
 
@@ -212,6 +161,7 @@ tests/
   test_addin_http.py    add-in HTTP layer
   test_ops_validation.py  input validation, export folder, run_script switch
   test_bridge.py        connection file, bridge responses, MCP tool contract
+  test_e2e.py           real MCP client -> server -> add-in -> fake Fusion
 .env.example            environment variables (no secrets)
 .gitignore
 ```
@@ -219,8 +169,6 @@ tests/
 **Adding a tool:** write a function in `ops.py` that validates its inputs first, add it to `DISPATCH`, add a matching `@mcp.tool()` in `server.py` that calls `call("<function name>", {...})`, and add tests for the normal case plus at least two bad inputs.
 
 Works with the MCP Python SDK 1.x and 2.x.
-
----
 
 ## License and trademarks
 

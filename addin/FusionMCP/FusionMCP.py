@@ -1,7 +1,7 @@
 """FusionMCP add-in.
 
 Runs a small HTTP server on 127.0.0.1 inside Fusion. The MCP server (a
-separate process that Claude talks to) sends JSON requests here. Fusion's API
+separate process the MCP client talks to) sends JSON requests here. Fusion's API
 is only safe on Fusion's main thread, so every request is handed to the main
 thread through a CustomEvent and the HTTP thread waits for the answer.
 
@@ -84,7 +84,7 @@ class _MainThreadHandler(adsk.core.CustomEventHandler):
         except Exception as e:  # noqa: BLE001
             # Unexpected: full traceback to the local log only. The client gets the
             # exception type and a short message, which is usually Fusion's own
-            # reason (e.g. "No target body found") and is what Claude needs to retry.
+            # reason (e.g. "No target body found") and is what the client needs to retry.
             log.error("op %s failed:\n%s", job.op, traceback.format_exc())
             detail = str(e)[:MAX_ERROR_DETAIL]
             job.error = {

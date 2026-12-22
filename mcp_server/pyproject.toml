@@ -1,7 +1,7 @@
 [project]
 name = "fusion-mcp"
 version = "0.1.0"
-description = "MCP server that lets Claude build and inspect Autodesk Fusion designs"
+description = "MCP server for building and inspecting Autodesk Fusion designs"
 requires-python = ">=3.10"
 # Official MCP Python SDK (https://pypi.org/project/mcp/). Code supports 1.x and 2.x;
 # the upper bound stops an untested 3.x from installing silently.

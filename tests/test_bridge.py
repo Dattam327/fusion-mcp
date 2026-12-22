@@ -201,7 +201,7 @@ class CallTests(_ConnBase):
         self.fake = _FakeAddin()  # so tearDown has something to close
 
     def test_fusion_error_is_tool_error(self):
-        # The SDK only shows a tool's own message to Claude for ToolError subclasses.
+        # The SDK only shows a tool's own message to the client for ToolError subclasses.
         self.assertTrue(issubclass(bridge.FusionError, bridge.ToolError))
 
 
