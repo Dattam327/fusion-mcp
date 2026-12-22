@@ -730,7 +730,7 @@ _EXPORT_EXT = {"step": ".step", "stp": ".step", "stl": ".stl", "f3d": ".f3d", "i
 
 
 def _export_target(fmt, path, overwrite, default_base):
-    """Decision 2A. Returns the file to write, always inside EXPORT_DIR.
+    """Returns the file to write, always inside EXPORT_DIR.
 
     `path` may be a file name, a relative path under EXPORT_DIR, or an absolute
     path that already points inside EXPORT_DIR. Anything that would land outside

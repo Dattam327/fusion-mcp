@@ -55,10 +55,10 @@ All lengths are millimetres; the add-in converts to Fusion's internal centimetre
 
 ## Results
 
-- 115 unit and end-to-end tests pass without Fusion installed, on every push (GitHub Actions, Python 3.10 and 3.12).
+- 119 unit and end-to-end tests pass without Fusion installed, on every push (GitHub Actions, Python 3.10 and 3.12).
 - **These tests use a simulated Fusion API**, not Fusion itself. A stub `adsk` module in `tests/stubs/` stands in for it, and every file write goes to a temp folder. They prove the request path, auth and input validation, not that Fusion builds the right geometry.
 - `test_e2e.py` drives a real MCP client against the real server and the real add-in HTTP layer, with only Fusion itself faked.
-- `scripts/smoke_real_fusion.py` covers the geometry gap on a real Fusion install: it builds two reference parts and checks each volume and bounding box against hand calculations (see "Check against real Fusion" below). It cannot run in CI. On Fusion 2707.1.23 (macOS, December 2026), all 8 checks passed; that run sent the script's sequence of tool calls through the MCP tools and checked the returned values with the script's own check code, rather than launching the script from the command line.
+- `scripts/smoke_real_fusion.py` covers the geometry gap on a real Fusion install: it builds eight reference parts and checks each volume and bounding box against hand calculations, plus STEP/STL export and a fillet Fusion must refuse (see "Check against real Fusion" below). It cannot run in CI. Its first two parts (plate and rod) passed all 8 checks on Fusion 2707.1.23 (macOS, December 2026); that run sent the script's sequence of tool calls through the MCP tools and checked the returned values with the script's own check code, rather than launching the script from the command line. The other six parts have not been run in Fusion yet.
 - Used to generate the full [Virion v2](https://github.com/Dattam327/virion) AUV assembly. That build goes through `run_script` (one parametric Python build script run inside Fusion), not through the individual sketch and feature tools.
 
 ## Install and run
@@ -138,10 +138,18 @@ uv --directory mcp_server run python ../scripts/smoke_real_fusion.py
 |---|---|---|
 | 60 x 40 x 8 mm plate, four 5.5 mm through holes at (±24, ±14) | 19200 − 4·π·2.75²·8 ≈ 18439.7 mm³ | 60 x 40 x 8 mm |
 | 20 mm diameter x 30 mm rod | π·10²·30 ≈ 9424.8 mm³ | 20 x 20 x 30 mm |
+| Stepped shaft, `revolve` about X: 20 dia x 20 mm then 12 dia x 20 mm | π·(10²·20 + 6²·20) ≈ 8545.1 mm³ | 40 x 20 x 20 mm |
+| 30 x 20 x 10 mm block, 4 vertical edges `fillet` 3 mm | 6000 − 4·(1 − π/4)·3²·10 ≈ 5922.7 mm³ | 30 x 20 x 10 mm |
+| Same block, 4 vertical edges `chamfer` 2 mm | 6000 − 4·(2·2/2)·10 = 5920 mm³ | 30 x 20 x 10 mm |
+| Same block, 10 x 10 x 4 mm pocket (`extrude` cut from the top face) | 6000 − 400 = 5600 mm³ | 30 x 20 x 10 mm |
+| Same block, `extrude` intersect with a 16 mm circle | π·8²·10 ≈ 2010.6 mm³ | 16 x 16 x 10 mm |
+| Same block, extrude parameter changed 10 → 15 mm (`set_parameter`) | 30·20·15 = 9000 mm³ | 30 x 20 x 15 mm |
+
+It also exports the plate as STEP (must be non-empty) and binary STL (size must be 84 + 50·n bytes), and asks for a 50 mm fillet on the chamfered block: Fusion must refuse it and the body's volume must not change. One part failing is reported and the rest still run.
 
 Volumes must match within 0.1 % and box sizes within 0.01 mm. The script prints one line per check and exits non-zero if any fails. Each part is built in a new design.
 
-Last result (Fusion 2707.1.23, macOS):
+Last result, from the earlier two-part version (Fusion 2707.1.23, macOS):
 
 ```
 PASS  plate  volume_mm3  expected   18439.7346 got   18439.7346

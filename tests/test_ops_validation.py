@@ -182,7 +182,6 @@ class FeatureValidationTests(_Base):
         self.rejected(ops.fillet, dict(body=None, radius_mm=2), "body")
 
     def test_undo_capped_at_five(self):
-        """Decision 3A."""
         for good in [1, 5]:
             with self.subTest(count=good):
                 self.passes(ops.undo_last_feature, dict(count=good))
@@ -230,7 +229,7 @@ class ScreenshotValidationTests(_Base):
 
 
 class RunScriptGateTests(_Base):
-    """Decision 1A: off unless FUSION_MCP_ALLOW_SCRIPTS is exactly '1'."""
+    """run_script is off unless FUSION_MCP_ALLOW_SCRIPTS is exactly '1'."""
 
     def test_off_by_default(self):
         with mock.patch.dict(os.environ, {}, clear=False):
@@ -262,7 +261,7 @@ class RunScriptGateTests(_Base):
 
 
 class ExportPathTests(_Base):
-    """Decision 2A: exports stay inside EXPORT_DIR and never overwrite silently."""
+    """Exports stay inside EXPORT_DIR and never overwrite silently."""
 
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="fusion-mcp-export-test-"))
