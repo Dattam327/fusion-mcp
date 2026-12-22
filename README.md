@@ -58,7 +58,7 @@ All lengths are millimetres; the add-in converts to Fusion's internal centimetre
 - 115 unit and end-to-end tests pass without Fusion installed, on every push (GitHub Actions, Python 3.10 and 3.12).
 - **These tests use a simulated Fusion API**, not Fusion itself. A stub `adsk` module in `tests/stubs/` stands in for it, and every file write goes to a temp folder. They prove the request path, auth and input validation, not that Fusion builds the right geometry.
 - `test_e2e.py` drives a real MCP client against the real server and the real add-in HTTP layer, with only Fusion itself faked.
-- `scripts/smoke_real_fusion.py` covers the geometry gap on a real Fusion install: it builds two reference parts and checks each volume and bounding box against hand calculations (see "Check against real Fusion" below). It cannot run in CI.
+- `scripts/smoke_real_fusion.py` covers the geometry gap on a real Fusion install: it builds two reference parts and checks each volume and bounding box against hand calculations (see "Check against real Fusion" below). It cannot run in CI. On Fusion 2707.1.23 (macOS, December 2026), all 8 checks passed; that run sent the script's sequence of tool calls through the MCP tools and checked the returned values with the script's own check code, rather than launching the script from the command line.
 - Used to generate the full [Virion v2](https://github.com/Dattam327/virion) AUV assembly. That build goes through `run_script` (one parametric Python build script run inside Fusion), not through the individual sketch and feature tools.
 
 ## Install and run
@@ -140,6 +140,20 @@ uv --directory mcp_server run python ../scripts/smoke_real_fusion.py
 | 20 mm diameter x 30 mm rod | π·10²·30 ≈ 9424.8 mm³ | 20 x 20 x 30 mm |
 
 Volumes must match within 0.1 % and box sizes within 0.01 mm. The script prints one line per check and exits non-zero if any fails. Each part is built in a new design.
+
+Last result (Fusion 2707.1.23, macOS):
+
+```
+PASS  plate  volume_mm3  expected   18439.7346 got   18439.7346
+PASS  plate  bbox_mm     expected       8.0000 got       8.0000
+PASS  plate  bbox_mm     expected      40.0000 got      40.0000
+PASS  plate  bbox_mm     expected      60.0000 got      60.0000
+PASS  rod    volume_mm3  expected    9424.7780 got    9424.7780
+PASS  rod    bbox_mm     expected      20.0000 got      20.0000
+PASS  rod    bbox_mm     expected      20.0000 got      20.0000
+PASS  rod    bbox_mm     expected      30.0000 got      30.0000
+8 of 8 checks passed
+```
 
 A good first request once connected: a 60 x 40 x 8 mm plate with four M5 clearance holes 6 mm in from each corner, vertical edges filleted at 4 mm, exported as STEP, with the mass in 6061 aluminum.
 
