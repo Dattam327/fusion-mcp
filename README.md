@@ -145,7 +145,7 @@ uv --directory mcp_server run python ../scripts/smoke_real_fusion.py
 | Same block, `extrude` intersect with a 16 mm circle | π·8²·10 ≈ 2010.6 mm³ | 16 x 16 x 10 mm |
 | Same block, extrude parameter changed 10 → 15 mm (`set_parameter`) | 30·20·15 = 9000 mm³ | 30 x 20 x 15 mm |
 
-It also exports the plate as STEP (must be non-empty) and binary STL (size must be 84 + 50·n bytes), and asks for a 50 mm fillet on the chamfered block: Fusion must refuse it and the body's volume must not change. One part failing is reported and the rest still run.
+It also exports the plate as STEP (must be non-empty) and binary STL (size must be 84 + 50·n bytes), and asks for a 50 mm fillet on a fresh 30 x 20 x 10 mm block: Fusion must refuse it and the body's volume must not change. One part failing is reported and the rest still run.
 
 Volumes must match within 0.1 % and box sizes within 0.01 mm. The script prints one line per check and exits non-zero if any fails. Each part is built in a new design.
 
